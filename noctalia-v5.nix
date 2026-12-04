@@ -1,12 +1,12 @@
 { pkgs, ... }:
 
 let
-  # Pin the complete nixpkgs package set that provides Noctalia 5.4.0 instead
+  # Pin the complete nixpkgs package set that provides Noctalia 5.6.0 instead
   # of following later channel updates. Channel updates cannot move the package
   # or its dependencies underneath the source patches below.
   noctaliaNixpkgsTarball = builtins.fetchTarball {
-    url = "https://github.com/NixOS/nixpkgs/archive/31ecbaca1bdefa45dffc409f0250bd8039ea0010.tar.gz";
-    sha256 = "sha256-dhoW6VgFWlaodSY5jrBn+CF2FLmaUvDVgM7+C7T2+NM=";
+    url = "https://github.com/NixOS/nixpkgs/archive/c555305170f8bdcc9d420912c04cdf3d6d61d08c.tar.gz";
+    sha256 = "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=";
   };
   noctaliaPkgs = import noctaliaNixpkgsTarball {
     config = {
@@ -26,8 +26,6 @@ let
       python3 ${./patches/patch-stable-output.py}
       python3 ${./patches/patch-screenshot-secondary-click.py}
       python3 ${./patches/patch-panel-prewarm-blur.py}
-      python3 ${./patches/patch-icon-raster-quality.py}
-      python3 ${./patches/patch-tray-drawer-relayout.py}
       python3 ${./patches/patch-panel-click-anchor.py}
       python3 ${./patches/patch-panel-background-opacity.py}
       python3 ${./patches/patch-panel-compositor-blur.py}
@@ -76,21 +74,42 @@ let
       "$XDG_CACHE_HOME" \
       "$XDG_RUNTIME_DIR"
     ln -s ${localPluginTree} "$XDG_CONFIG_HOME/noctalia/v5-plugins"
+    ${noctalia}/bin/noctalia plugins lint ${localPluginTree}
     ${noctalia}/bin/noctalia config validate ${./config.toml}
     cp ${./config.toml} "$out"
   '';
 in
 {
-  # Use Home Manager's native v5 module for the package, TOML configuration,
-  # and config validation. shell-services.nix owns the customized user unit.
   programs.noctalia = {
     enable = true;
     package = noctalia;
-    systemd.enable = false;
+    systemd.enable = true;
     # validatedConfig performs the same strict check with all local plugin
     # manifests available, so do not run the module's plugin-blind check again.
     checkConfig = false;
     settings = validatedConfig;
+  };
+
+  # Home Manager owns ExecStart and the graphical session lifecycle. Merge
+  # only the local settings into the generated unit.
+  systemd.user.services.noctalia = {
+    Unit.After = [ "xdg-desktop-portal.service" ];
+    Service = {
+      # Noctalia 5.6 reports readiness itself; no IPC polling script is needed.
+      Type = "notify";
+      TimeoutStartSec = "10s";
+      RestartSec = "3s";
+      # Apps launched by Noctalia need the input method variables, and the
+      # icon theme patch reads QS_ICON_THEME from the service environment.
+      Environment = [
+        "GTK_IM_MODULE=fcitx"
+        "QT_IM_MODULE=fcitx"
+        "XMODIFIERS=@im=fcitx"
+        "QS_ICON_THEME=Fluent"
+      ];
+      # Clear a possible Bluetooth soft block restored by systemd-rfkill.
+      ExecStartPre = "${pkgs.util-linux}/bin/rfkill unblock bluetooth";
+    };
   };
 
   # The official recorder plugin uses this external backend. It is kept

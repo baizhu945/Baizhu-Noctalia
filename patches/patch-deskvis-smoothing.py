@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select V4 attack/decay smoothing only for V4-profile visualizers."""
+"""Select V4 attack/decay smoothing without changing upstream frame or idle scheduling."""
 
 from pathlib import Path
 
@@ -14,7 +14,7 @@ def replace(path: str, old: str, new: str, label: str) -> None:
 
 
 replace(
-    "src/ui/visuals/audio_visualizer.h",
+    "src/shell/visuals/audio_visualizer.h",
     """  void setV4Style(bool enabled);
   void setSmoothingTimeMs(float tauMs) noexcept { m_smoothingTauMs = std::max(0.0F, tauMs); }
 """,
@@ -25,18 +25,18 @@ replace(
     "DeskVis smoothing profile API",
 )
 replace(
-    "src/ui/visuals/audio_visualizer.h",
-    """  float m_smoothingTauMs = 60.0F;
-  bool m_converged = true;
+    "src/shell/visuals/audio_visualizer.h",
+    """  bool m_valuesAtRest = true;
+  ColorSpec m_color1 = colorSpecFromRole(ColorRole::Primary);
 """,
-    """  float m_smoothingTauMs = 60.0F;
+    """  bool m_valuesAtRest = true;
   bool m_v4Smoothing = false;
-  bool m_converged = true;
+  ColorSpec m_color1 = colorSpecFromRole(ColorRole::Primary);
 """,
     "DeskVis smoothing profile state",
 )
 replace(
-    "src/ui/visuals/audio_visualizer.cpp",
+    "src/shell/visuals/audio_visualizer.cpp",
     """  const float alpha = m_smoothingTauMs > 0.0F ? 1.0F - std::exp(-std::max(0.0F, deltaMs) / m_smoothingTauMs) : 1.0F;
 """,
     """  const float nativeAlpha =
@@ -45,7 +45,7 @@ replace(
     "DeskVis native smoothing coefficient",
 )
 replace(
-    "src/ui/visuals/audio_visualizer.cpp",
+    "src/shell/visuals/audio_visualizer.cpp",
     """    display += delta * alpha;
     converged = false;
     changed = true;

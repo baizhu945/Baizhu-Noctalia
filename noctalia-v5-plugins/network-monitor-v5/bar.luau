@@ -30,8 +30,20 @@ local function render()
     local rx = 0
     local tx = 0
     if stats ~= nil and stats.net ~= nil then
-        rx = stats.net.rxBytesPerSec or 0
-        tx = stats.net.txBytesPerSec or 0
+        local net = stats.net
+        -- 5.6's total prefers physical interfaces; retain the 5.4 total for
+        -- this widget, including VPNs and bridges but not loopback.
+        if type(net.interfaces) == "table" then
+            for name, throughput in pairs(net.interfaces) do
+                if name ~= "lo" then
+                    rx += throughput.rxBytesPerSec or 0
+                    tx += throughput.txBytesPerSec or 0
+                end
+            end
+        else
+            rx = net.rxBytesPerSec or 0
+            tx = net.txBytesPerSec or 0
+        end
     end
 
     local function speedRow(glyph, value)

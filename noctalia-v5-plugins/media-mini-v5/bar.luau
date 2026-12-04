@@ -10,7 +10,6 @@ local contentHeight = 25
 local artSize = 19
 local progressWidth = 2
 local values = {}
-local media = nil
 local artUrl = ""
 local artPath = ""
 local artGeneration = 0
@@ -25,9 +24,8 @@ local function parseCsv(csv)
 end
 
 local function displayTitle(info)
-    if type(info) ~= "table" then return "" end
     local title = info.title or ""
-    local artist = info.artist or ""
+    local artist = table.concat(info.artists or {}, ", ")
     if title ~= "" and artist ~= "" then return `{title} - {artist}` end
     if title ~= "" then return title end
     if artist ~= "" then return artist end
@@ -35,15 +33,9 @@ local function displayTitle(info)
 end
 
 local function projectedProgress(info)
-    if type(info) ~= "table" then return 0 end
-    local length = tonumber(info.lengthUs) or 0
-    if length <= 0 then return 0 end
-    local position = tonumber(info.positionUs) or 0
-    if info.playbackStatus == "Playing" then
-        local sampledAt = tonumber(info.sampledAtMs) or noctalia.nowMs()
-        position += math.max(0, noctalia.nowMs() - sampledAt) * 1000
-    end
-    return math.clamp(position / length, 0, 1)
+    if info.lengthMs <= 0 then return 0 end
+    -- The native snapshot already projects position to the time of this call.
+    return math.clamp(info.positionMs / info.lengthMs, 0, 1)
 end
 
 local function requestArtwork(url)
@@ -97,17 +89,23 @@ local function artworkNode(progress)
     end
 
     return ui.row({ width = artSize, height = artSize, gap = -artSize, align = "center" }, {
-        ui.ring({ key = "track", size = artSize, thickness = progressWidth, progress = 1, color = "on_surface/0.4" }),
-        ui.ring({ key = "progress", size = artSize, thickness = progressWidth, progress = progress, color = "primary" }),
+        ui.ring({
+            key = "progress",
+            width = artSize,
+            height = artSize,
+            thickness = progressWidth,
+            progress = progress,
+            fill = "primary",
+            track = "on_surface/0.4",
+        }),
         center,
     })
 end
 
 function render()
-    media = noctalia.mediaInfo()
-    local hasPlayer = type(media) == "table" and (media.busName or "") ~= ""
-    barWidget.setVisible(hasPlayer)
-    if not hasPlayer then
+    local media = noctalia.mediaPlayer()
+    barWidget.setVisible(media ~= nil)
+    if media == nil then
         barWidget.clearTooltip()
         return
     end
@@ -115,7 +113,8 @@ function render()
     requestArtwork(media.artUrl or "")
     local title = displayTitle(media)
     local progress = projectedProgress(media)
-    local spectrumVisible = noctalia.getConfig("audio_spectrum") == true and media.playbackStatus == "Playing" and #values > 0
+    local playing = media.status == "Playing"
+    local spectrumVisible = noctalia.getConfig("audio_spectrum") == true and playing and #values > 0
     local graphValues = spectrumVisible and values or { 0, 0 }
 
     local background = ui.row({
@@ -149,7 +148,7 @@ function render()
         ui.label({
             key = "title",
             text = title,
-            color = media.playbackStatus == "Playing" and "primary" or "on_surface_variant",
+            color = playing and "primary" or "on_surface_variant",
             maxWidth = contentWidth - artSize - 6,
             maxLines = 1,
         }),

@@ -14,7 +14,7 @@ def replace(path: str, old: str, new: str, label: str) -> None:
 
 
 replace(
-    "src/render/core/render_styles.h",
+    "src/shell/render/shell_render_styles.h",
     """  bool centered = false;
   bool wave = false;
 };
@@ -27,7 +27,7 @@ replace(
     "DeskVis renderer style flag",
 )
 replace(
-    "src/render/core/render_styles.h",
+    "src/shell/render/shell_render_styles.h",
     """      && lhs.centered == rhs.centered
       && lhs.wave == rhs.wave;
 """,
@@ -38,7 +38,7 @@ replace(
     "DeskVis renderer style equality",
 )
 replace(
-    "src/render/programs/audio_spectrum_program.cpp",
+    "src/shell/render/programs/audio_spectrum_program.cpp",
     """  void pushQuad(std::vector<GLfloat>& out, float x0, float y0, float x1, float y1, const Color& color) {
     if (x1 <= x0 || y1 <= y0 || color.a <= 0.0F) {
       return;
@@ -85,7 +85,7 @@ replace(
     "DeskVis gradient quad helper",
 )
 replace(
-    "src/render/programs/audio_spectrum_program.cpp",
+    "src/shell/render/programs/audio_spectrum_program.cpp",
     """  const int gapCount = std::max(0, barCount - 1);
   const float weightedSlots = static_cast<float>(barCount) + static_cast<float>(gapCount) * kGapToBarRatio;
 """,
@@ -96,7 +96,7 @@ replace(
     "DeskVis configurable bar gap ratio",
 )
 replace(
-    "src/render/programs/audio_spectrum_program.cpp",
+    "src/shell/render/programs/audio_spectrum_program.cpp",
     """      : std::max(devicePixel, std::floor(barThickness * kGapToBarRatio * mainPixelScale) / mainPixelScale);
 """,
     """      : std::max(devicePixel, std::floor(barThickness * gapToBarRatio * mainPixelScale) / mainPixelScale);
@@ -104,7 +104,7 @@ replace(
     "DeskVis configurable gap thickness",
 )
 replace(
-    "src/render/programs/audio_spectrum_program.cpp",
+    "src/shell/render/programs/audio_spectrum_program.cpp",
     """      float crossPixels = std::max(1.0F, std::floor(rawValue * crossAxisLen * crossPixelScale + 0.5F));
 """,
     """      const float minimumCrossPixels = style.v4Style ? crossPixelScale : 1.0F;
@@ -114,7 +114,7 @@ replace(
     "DeskVis configurable minimum amplitude",
 )
 replace(
-    "src/render/programs/audio_spectrum_program.cpp",
+    "src/shell/render/programs/audio_spectrum_program.cpp",
     """      const float t = barCount <= 1 ? 0.0F : static_cast<float>(i) / static_cast<float>(barCount - 1);
       const Color color = colorAt(style.color1, style.color2, t);
 
@@ -146,7 +146,7 @@ replace(
     "DeskVis configurable gradient behavior",
 )
 replace(
-    "src/ui/visuals/audio_visualizer.h",
+    "src/shell/visuals/audio_visualizer.h",
     """  void setWave(bool wave);
   void setSmoothingTimeMs(float tauMs) noexcept { m_smoothingTauMs = std::max(0.0F, tauMs); }
 """,
@@ -157,7 +157,7 @@ replace(
     "DeskVis visualizer style API",
 )
 replace(
-    "src/ui/visuals/audio_visualizer.cpp",
+    "src/shell/visuals/audio_visualizer.cpp",
     """void AudioVisualizer::setWave(bool wave) {
   auto next = style();
   next.wave = wave;

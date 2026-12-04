@@ -27,7 +27,7 @@ replace(
     "panel compositor blur config type",
 )
 replace(
-    "src/config/schema/config_schema.cpp",
+    "src/config/schema/config_schema_shell.cpp",
     """          enumField(&ShellConfig::PanelConfig::transparencyMode, "transparency_mode", kPanelTransparencyModes),
           field(&ShellConfig::PanelConfig::borders, "borders"),
 """,
@@ -44,19 +44,41 @@ replace(
   }
 
   if (blurTraceEnabled()) {""",
-    """  if (m_surface == nullptr || m_activePanel == nullptr) {
+    """  if (m_layerSurface == nullptr || m_activePanel == nullptr) {
     return;
   }
   if (m_config != nullptr && !m_config->config().shell.panel.compositorBlurEnabled) {
-    m_surface->clearBlurRegion();
+    m_layerSurface->clearBlurRegion();
     return;
   }
 
   if (blurTraceEnabled()) {""",
     "panel compositor blur behavior",
 )
+# An empty region still creates a compositor blur object. Keep the initial
+# empty-region update when enabled, without allocating the object when disabled.
 replace(
-    "src/shell/settings/settings_registry.cpp",
+    "src/shell/panel/panel_manager.cpp",
+    """      m_layerSurface->setBlurRegion({});
+      publishAttachedPanelGeometry""",
+    """      if (m_config == nullptr || m_config->config().shell.panel.compositorBlurEnabled) {
+        m_layerSurface->setBlurRegion({});
+      }
+      publishAttachedPanelGeometry""",
+    "attached panel initial blur",
+)
+replace(
+    "src/shell/panel/panel_manager.cpp",
+    """  m_layerSurface->setBlurRegion({});
+  // Activate outside-click dismissal""",
+    """  if (m_config == nullptr || m_config->config().shell.panel.compositorBlurEnabled) {
+    m_layerSurface->setBlurRegion({});
+  }
+  // Activate outside-click dismissal""",
+    "floating panel initial blur",
+)
+replace(
+    "src/shell/settings/settings_registry_panels.cpp",
     """    entries.push_back(makeEntry(
         SettingsSection::Panels, "effects", tr("settings.schema.panels.borders.label"),
         tr("settings.schema.panels.borders.description"), {"shell", "panel", "borders"},

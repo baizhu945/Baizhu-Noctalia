@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select the V4 idle-fade duration only for V4-profile visualizers."""
+"""Retain the 600 ms V4 fade without changing when upstream enters or leaves idle."""
 
 from pathlib import Path
 

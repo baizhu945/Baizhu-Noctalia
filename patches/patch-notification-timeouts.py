@@ -54,25 +54,25 @@ replace(
     "notification timeout config field",
 )
 replace(
-    "src/config/schema/config_schema.cpp",
-    """  const Schema<NotificationConfig>& notificationSchema() {
+    "src/config/schema/config_schema_notifications.cpp",
+    """    const Schema<NotificationFilterConfig>& notificationFilterSchema() {
 """,
-    """  const Schema<NotificationTimeoutConfig>& notificationTimeoutSchema() {
-    static const Schema<NotificationTimeoutConfig> s = {
-        enumField(&NotificationTimeoutConfig::mode, "mode", kNotificationTimeoutModes),
-        field(&NotificationTimeoutConfig::lowMs, "low_ms", Range<std::int64_t>{0, 3600000}),
-        field(&NotificationTimeoutConfig::normalMs, "normal_ms", Range<std::int64_t>{0, 3600000}),
-        field(&NotificationTimeoutConfig::criticalMs, "critical_ms", Range<std::int64_t>{0, 3600000}),
-    };
-    return s;
-  }
+    """    const Schema<NotificationTimeoutConfig>& notificationTimeoutSchema() {
+      static const Schema<NotificationTimeoutConfig> s = {
+          enumField(&NotificationTimeoutConfig::mode, "mode", kNotificationTimeoutModes),
+          field(&NotificationTimeoutConfig::lowMs, "low_ms", Range<std::int64_t>{0, 3600000}),
+          field(&NotificationTimeoutConfig::normalMs, "normal_ms", Range<std::int64_t>{0, 3600000}),
+          field(&NotificationTimeoutConfig::criticalMs, "critical_ms", Range<std::int64_t>{0, 3600000}),
+      };
+      return s;
+    }
 
-  const Schema<NotificationConfig>& notificationSchema() {
+    const Schema<NotificationFilterConfig>& notificationFilterSchema() {
 """,
     "notification timeout schema definition",
 )
 replace(
-    "src/config/schema/config_schema.cpp",
+    "src/config/schema/config_schema_notifications.cpp",
     """        field(&NotificationConfig::maxVisible, "max_visible", Range<std::int64_t>{0, 20}),
         custom<NotificationConfig>(
 """,
@@ -85,10 +85,10 @@ replace(
 replace(
     "src/notification/notification_manager.h",
     """  void setFilters(std::vector<NotificationFilterConfig> filters);
-  [[nodiscard]] const std::vector<NotificationFilterConfig>& filters() const noexcept;
+  const std::vector<NotificationFilterConfig>& filters() const noexcept;
 """,
     """  void setFilters(std::vector<NotificationFilterConfig> filters);
-  [[nodiscard]] const std::vector<NotificationFilterConfig>& filters() const noexcept;
+  const std::vector<NotificationFilterConfig>& filters() const noexcept;
   void setTimeoutConfig(NotificationTimeoutConfig config);
 """,
     "notification timeout manager API",
@@ -106,13 +106,14 @@ replace(
 )
 replace(
     "src/notification/notification_manager.cpp",
-    """  const auto& forcedId = request.forcedId;
-
-  if (actions.size() > kMaxNotificationActions * 2) {
+    """  if (dispatch.overrideDuration.has_value()) {
+    timeout = normalizeNotifyExpireTimeout(*dispatch.overrideDuration);
+  }
 """,
-    """  const auto& forcedId = request.forcedId;
-
-  if (origin == NotificationOrigin::External && m_timeoutConfig.mode == NotificationTimeoutMode::Urgency) {
+    """  // A matching filter overrides both the native and urgency timeout policies.
+  if (dispatch.overrideDuration.has_value()) {
+    timeout = normalizeNotifyExpireTimeout(*dispatch.overrideDuration);
+  } else if (origin == NotificationOrigin::External && m_timeoutConfig.mode == NotificationTimeoutMode::Urgency) {
     switch (urgency) {
     case Urgency::Low:
       timeout = m_timeoutConfig.lowMs;
@@ -125,8 +126,6 @@ replace(
       break;
     }
   }
-
-  if (actions.size() > kMaxNotificationActions * 2) {
 """,
     "notification timeout policy application",
 )
@@ -146,15 +145,14 @@ NotificationManager::ExternalNotificationDispatch NotificationManager::evaluateE
 )
 replace(
     "src/app/application_ui.cpp",
-    """  auto applyNotificationFilterConfig = [this]() {
+    """  auto applyNotificationFilterConfig = [this] {
     m_notificationManager.setFilters(m_configService.config().notification.filters);
   };
 """,
-    """  auto applyNotificationFilterConfig = [this]() {
-    m_notificationManager.setFilters(m_configService.config().notification.filters);
-  };
-  auto applyNotificationTimeoutConfig = [this]() {
-    m_notificationManager.setTimeoutConfig(m_configService.config().notification.timeout);
+    """  auto applyNotificationDispatchConfig = [this] {
+    const auto& notification = m_configService.config().notification;
+    m_notificationManager.setFilters(notification.filters);
+    m_notificationManager.setTimeoutConfig(notification.timeout);
   };
 """,
     "notification timeout application callback",
@@ -164,15 +162,13 @@ replace(
     """  applyNotificationFilterConfig();
   m_configService.addReloadCallback(applyNotificationFilterConfig);
 """,
-    """  applyNotificationFilterConfig();
-  m_configService.addReloadCallback(applyNotificationFilterConfig);
-  applyNotificationTimeoutConfig();
-  m_configService.addReloadCallback(applyNotificationTimeoutConfig);
+    """  applyNotificationDispatchConfig();
+  m_configService.addReloadCallback(applyNotificationDispatchConfig);
 """,
     "notification timeout initial and reload application",
 )
 replace(
-    "src/shell/settings/settings_registry.cpp",
+    "src/shell/settings/settings_registry_notifications.cpp",
     """    entries.push_back(makeEntry(
         SettingsSection::Notifications, "toasts", tr("settings.schema.notifications.toast-opacity.label"),
 """,

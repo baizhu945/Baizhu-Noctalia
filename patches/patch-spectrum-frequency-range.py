@@ -16,7 +16,7 @@ def replace(path: str, old: str, new: str, label: str) -> None:
 replace(
     "src/config/config_types.h",
     """struct AudioConfig {
-  bool enableOverdrive = false;
+  bool colorizeIcons = false;
 """,
     """struct AudioSpectrumConfig {
   int lowerCutoffHz = 20;
@@ -26,25 +26,21 @@ replace(
 };
 
 struct AudioConfig {
-  bool enableOverdrive = false;
+  bool colorizeIcons = false;
 """,
     "audio spectrum config type",
 )
 replace(
     "src/config/config_types.h",
-    """  std::string soundTheme = "freedesktop";
-
-  bool operator==(const AudioConfig&) const = default;
+    """  std::int32_t spectrumFrameRate = 60;
 """,
-    """  std::string soundTheme = "freedesktop";
+    """  std::int32_t spectrumFrameRate = 60;
   AudioSpectrumConfig spectrum;
-
-  bool operator==(const AudioConfig&) const = default;
 """,
     "audio spectrum config field",
 )
 replace(
-    "src/config/schema/config_schema.cpp",
+    "src/config/schema/config_schema_system.cpp",
     """  const Schema<AudioConfig>& audioSchema() {
     static const Schema<AudioConfig> s = {
 """,
@@ -67,11 +63,11 @@ replace(
     "audio spectrum schema definition",
 )
 replace(
-    "src/config/schema/config_schema.cpp",
-    """        field(&AudioConfig::soundTheme, "sound_theme")
+    "src/config/schema/config_schema_system.cpp",
+    """        field(&AudioConfig::spectrumFrameRate, "spectrum_frame_rate", kSpectrumFrameRateRange)
     };
 """,
-    """        field(&AudioConfig::soundTheme, "sound_theme"),
+    """        field(&AudioConfig::spectrumFrameRate, "spectrum_frame_rate", kSpectrumFrameRateRange),
         subTable(&AudioConfig::spectrum, "spectrum", audioSpectrumSchema()),
     };
 """,
@@ -80,13 +76,13 @@ replace(
 replace(
     "src/pipewire/pipewire_spectrum.h",
     """  void setLowerCutoff(int freq);
-  [[nodiscard]] int lowerCutoff() const noexcept { return m_lowerCutoff; }
+  int lowerCutoff() const noexcept { return m_lowerCutoff; }
 
   void setUpperCutoff(int freq);
 """,
     """  void setFrequencyRange(int lowerFreq, int upperFreq);
   void setLowerCutoff(int freq);
-  [[nodiscard]] int lowerCutoff() const noexcept { return m_lowerCutoff; }
+  int lowerCutoff() const noexcept { return m_lowerCutoff; }
 
   void setUpperCutoff(int freq);
 """,
@@ -139,32 +135,16 @@ void PipeWireSpectrum::setUpperCutoff(int freq) { setFrequencyRange(m_lowerCutof
 )
 replace(
     "src/app/application_services.cpp",
-    """    m_pipewireSpectrum = std::make_unique<PipeWireSpectrum>(*m_pipewireService);
-    m_umbrielAudioProvider =
+    """      m_pipewireSpectrum->setFrameRate(m_configService.config().audio.spectrumFrameRate);
 """,
-    """    m_pipewireSpectrum = std::make_unique<PipeWireSpectrum>(*m_pipewireService);
-    auto applySpectrumConfig = [this]() {
-      if (m_pipewireSpectrum == nullptr) {
-        return;
-      }
-      const auto& spectrum = m_configService.config().audio.spectrum;
-      m_pipewireSpectrum->setFrequencyRange(spectrum.lowerCutoffHz, spectrum.upperCutoffHz);
-    };
-    applySpectrumConfig();
-    m_configService.addReloadCallback(
-        [this, applySpectrumConfig]() {
-          if (m_configService.lastChange().audio) {
-            applySpectrumConfig();
-          }
-        },
-        "audio-spectrum"
-    );
-    m_umbrielAudioProvider =
+    """      const auto& audio = m_configService.config().audio;
+      m_pipewireSpectrum->setFrameRate(audio.spectrumFrameRate);
+      m_pipewireSpectrum->setFrequencyRange(audio.spectrum.lowerCutoffHz, audio.spectrum.upperCutoffHz);
 """,
     "audio spectrum config lifecycle",
 )
 replace(
-    "src/shell/settings/settings_registry.cpp",
+    "src/shell/settings/settings_registry_services.cpp",
     """    entries.push_back(makeEntry(
         SettingsSection::Services, "audio", tr("settings.schema.services.shell-sounds.label"),
 """,

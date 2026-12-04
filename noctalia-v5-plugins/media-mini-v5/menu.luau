@@ -1,8 +1,6 @@
 --!nonstrict
 -- V4 MediaMini-style secondary-click menu.
 
-local media = nil
-
 local function run(action)
     noctalia.runAsync({ "noctalia", "msg", "media", action }, function(result)
         if result.exitCode ~= 0 then
@@ -13,9 +11,9 @@ local function run(action)
 end
 
 function render()
-    media = noctalia.mediaInfo()
-    local hasPlayer = type(media) == "table" and (media.busName or "") ~= ""
-    local playing = hasPlayer and media.playbackStatus == "Playing"
+    local media = noctalia.mediaPlayer()
+    local hasPlayer = media ~= nil
+    local playing = hasPlayer and media.status == "Playing"
     local title = hasPlayer and ((media.title or "") ~= "" and media.title or media.identity) or "没有媒体播放器"
 
     panel.render(ui.column({ gap = 8, padding = 10, align = "stretch" }, {

@@ -104,6 +104,16 @@ kind = "path"
 location = "~/.config/noctalia/v5-plugins"
 enabled = true
 
+# Keep the 5.4 floating plugin layer instead of inheriting the new overlay default.
+[plugin_settings."baizhu/keybind_cheatsheet"]
+panel_layer = "top"
+
+[plugin_settings."baizhu/v4_extras"]
+panel_layer = "top"
+
+[plugin_settings."baizhu/bottom_bar"]
+"color-picker-panel_layer" = "top"
+
 # The persisted V4 recorder settings are intentionally carried over exactly:
 # full-screen capture, HEVC/AAC, ultra quality, full color range, and the
 # dedicated ScreenRecords directory. The local V5 fork adds `screen` as the
@@ -205,6 +215,8 @@ effects         = true
 enable_daemon      = true
 show_app_name      = true
 show_actions       = true
+# Keep the flat 5.4 notification history instead of grouping by app.
+group_by_app       = false
 position           = "top_right"
 background_opacity = 1.0
 offset_x           = 20
@@ -245,6 +257,7 @@ dnd             = false
 lock_keys       = true
 keyboard_layout = false
 media           = false
+media_volume    = false
 privacy         = false
 keyboard_backlight = false
 
@@ -307,11 +320,16 @@ show_week_numbers = false
 enable_overdrive = false
 enable_sounds    = false
 sound_volume     = 0.5
+spectrum_frame_rate = 60
 
 [audio.spectrum]
 # V4 SpectrumService frequency window; native V5 defaults remain 20–20000 Hz.
 lower_cutoff_hz = 50
 upper_cutoff_hz = 12000
+
+[bluetooth]
+# 5.4 notified on connection changes; 5.6 defaults to off.
+connection_notifications = true
 
 # ── Brightness ────────────────────────────────────────────────────────────────
 # v4: intel_backlight, eDP-1, 5% step

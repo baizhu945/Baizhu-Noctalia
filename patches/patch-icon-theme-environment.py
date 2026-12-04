@@ -43,7 +43,7 @@ replace(
     "icon theme source config field",
 )
 replace(
-    "src/config/schema/config_schema.cpp",
+    "src/config/schema/config_schema_theme.cpp",
     """        enumField(&ThemeConfig::shellMode, "shell_mode", kShellThemeModes),
         field(&ThemeConfig::pureBlackDark, "pure_black_dark"),
 """,
@@ -160,15 +160,8 @@ bool IconResolver::setPreferQsEnvironment(bool enabled) {
   if (state.initialized && state.preferQsEnvironment == enabled) {
     return false;
   }
-  IconThemePlan next = buildThemePlan(enabled);
-  const bool changed = state.initialized && next.planSignature != state.plan.planSignature;
   state.preferQsEnvironment = enabled;
-  state.plan = std::move(next);
-  state.initialized = true;
-  if (changed) {
-    ++state.generation;
-  }
-  return changed;
+  return updateThemeStateLocked(state, true);
 }
 
 bool IconResolver::checkThemeChanged() {
@@ -176,25 +169,38 @@ bool IconResolver::checkThemeChanged() {
     "icon theme live source selection",
 )
 replace(
-    "src/app/application_services.cpp",
-    """#include "system/keyboard_backlight_service.h"
-#include "system/system_monitor_service.h"
+    "src/system/icon_theme_poll_source.h",
+    """  void setChangeCallback(std::function<void()> callback);
 """,
-    """#include "system/icon_resolver.h"
+    """  void setChangeCallback(std::function<void()> callback);
+  void refreshWatches();
+""",
+    "icon theme watcher API",
+)
+replace(
+    "src/system/icon_theme_poll_source.cpp",
+    """int IconThemePollSource::pollTimeoutMs() const {
+""",
+    """void IconThemePollSource::refreshWatches() { m_impl->resetWatches(); }
+
+int IconThemePollSource::pollTimeoutMs() const {
+""",
+    "icon theme watcher refresh",
+)
+replace(
+    "src/app/application_services.cpp",
+    """#include "system/easyeffects_service.h"
 #include "system/keyboard_backlight_service.h"
-#include "system/system_monitor_service.h"
+""",
+    """#include "system/easyeffects_service.h"
+#include "system/icon_resolver.h"
+#include "system/keyboard_backlight_service.h"
 """,
     "icon resolver application include",
 )
 replace(
     "src/app/application_services.cpp",
-    """  auto applyPasswordMaskStyle = [this]() {
-    const auto style = m_configService.config().shell.passwordMaskStyle == PasswordMaskStyle::RandomIcons
-        ? Input::PasswordMaskStyle::RandomIcons
-        : Input::PasswordMaskStyle::CircleFilled;
-    Input::setPasswordMaskStyle(style);
-  };
-  auto applyInputConfig = [this]() {
+    """  auto applyInputConfig = [this] {
     Input::setReadlineShortcutsEnabled(m_configService.config().shell.readlineShortcuts);
   };
   applyMotionConfig();
@@ -202,20 +208,16 @@ replace(
   applyPasswordMaskStyle();
   applyInputConfig();
 """,
-    """  auto applyPasswordMaskStyle = [this]() {
-    const auto style = m_configService.config().shell.passwordMaskStyle == PasswordMaskStyle::RandomIcons
-        ? Input::PasswordMaskStyle::RandomIcons
-        : Input::PasswordMaskStyle::CircleFilled;
-    Input::setPasswordMaskStyle(style);
-  };
-  auto applyIconThemeSource = [this](bool notifyConsumers) {
-    const bool preferQsEnvironment =
-        m_configService.config().theme.iconThemeSource == IconThemeSource::QsEnvironment;
-    if (IconResolver::setPreferQsEnvironment(preferQsEnvironment) && notifyConsumers) {
-      onIconThemeChanged();
+    """  auto applyIconThemeSource = [this](bool notifyConsumers) {
+    const bool preferQsEnvironment = m_configService.config().theme.iconThemeSource == IconThemeSource::QsEnvironment;
+    if (IconResolver::setPreferQsEnvironment(preferQsEnvironment)) {
+      m_iconThemePollSource.refreshWatches();
+      if (notifyConsumers) {
+        onIconThemeChanged();
+      }
     }
   };
-  auto applyInputConfig = [this]() {
+  auto applyInputConfig = [this] {
     Input::setReadlineShortcutsEnabled(m_configService.config().shell.readlineShortcuts);
   };
   applyMotionConfig();
@@ -245,17 +247,17 @@ replace(
     "icon theme source reload",
 )
 replace(
-    "src/shell/settings/settings_registry.cpp",
-    """    entries.push_back(makeEntry(
-        SettingsSection::Appearance, "interface", tr("settings.schema.appearance.corner-roundness.label"),
+    "src/shell/settings/settings_registry_appearance.cpp",
+    """    {
+      const ColorSpec pickerColor = *effectiveShellAppIconColorizationTint(cfg.shell, true);
 """,
     """    entries.push_back(makeEntry(
         SettingsSection::Appearance, "interface", tr("settings.schema.appearance.icon-theme-source.label"),
         tr("settings.schema.appearance.icon-theme-source.description"), {"theme", "icon_theme_source"},
         asSegmented(enumSelect(kIconThemeSources, cfg.theme.iconThemeSource)), "icons theme QS_ICON_THEME GTK system"
     ));
-    entries.push_back(makeEntry(
-        SettingsSection::Appearance, "interface", tr("settings.schema.appearance.corner-roundness.label"),
+    {
+      const ColorSpec pickerColor = *effectiveShellAppIconColorizationTint(cfg.shell, true);
 """,
     "icon theme source settings entry",
 )
