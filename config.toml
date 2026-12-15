@@ -35,10 +35,9 @@ alpha     = 0.55
 
 [shell.panel]
 # V4 panelsAttachedToBar=true；V5 使用 attached 保持面板贴合顶栏。
-# soft 提供 V4 panelBackgroundOpacity=0.8；显式关闭 compositor blur，并阻止
-# 透明 bar 的 0 opacity 传给 panel，得到 V4 的白色半透明表面。
+# 浮动面板默认跟随 transparency_mode；附着面板单独指定，不跟随透明栏。
 transparency_mode            = "soft"
-compositor_blur_enabled      = false
+attached_background_opacity  = 0.8
 borders                      = true
 shadow                       = true
 launcher_placement           = "attached"
@@ -52,6 +51,11 @@ launcher_position            = "top_left"
 clipboard_position           = "top_left"
 control_center_position      = "top_right"
 session_position             = "center"
+# An opening with no click anchor (e.g. a keyboard shortcut) still uses position.
+open_near_click_launcher       = true
+open_near_click_clipboard      = true
+open_near_click_control_center = true
+open_near_click_wallpaper       = true
 
 [shell.launcher]
 categories              = true
@@ -76,6 +80,8 @@ save_to_file      = true
 directory         = "/home/baizhu945/Pictures/Screenshots"
 filename_pattern  = "screenshot_%Y%m%d_%H%M%S"
 copy_to_clipboard = true
+# Keep the clipboard and its history independent of the saved file.
+delete_clears_clipboard = false
 
 [shell.mpris]
 blacklist = []
@@ -113,6 +119,17 @@ panel_layer = "top"
 
 [plugin_settings."baizhu/bottom_bar"]
 "color-picker-panel_layer" = "top"
+"power-info_open_near_click" = true
+"display-hub-panel_open_near_click" = true
+
+[plugin_settings."baizhu/catwalk"]
+panel_open_near_click = true
+
+[plugin_settings."baizhu/media_mini"]
+menu_open_near_click = true
+
+[plugin_settings."baizhu/todo"]
+panel_open_near_click = true
 
 # The persisted V4 recorder settings are intentionally carried over exactly:
 # full-screen capture, HEVC/AAC, ultra quality, full color range, and the
@@ -120,6 +137,7 @@ panel_layer = "top"
 # equivalent full-screen source (the upstream plugin only exposes portal and
 # focused-monitor capture).
 [plugin_settings."noctalia/screen_recorder"]
+menu_open_near_click = true
 # video_source is intentionally omitted: the local manifest defaults it to
 # `screen`, while omitting it keeps `noctalia config validate` independent of
 # the plugin source path (the upstream manifest only knows portal/focused).
@@ -164,8 +182,8 @@ mode   = "light"
 source = "wallpaper"
 builtin = "Noctalia"
 wallpaper_scheme = "m3-tonal-spot"
-# V4/Quickshell 使用现有 QS_ICON_THEME=Fluent；原生 V5 默认仍是 system。
-icon_theme_source = "qs_environment"
+# 使用已安装的图标主题名称；留空或找不到该主题时回退到系统主题。
+icon_theme = "Fluent"
 
 # Export the V5 wallpaper palette for the Waybar lyrics and mouse-trail sync
 # service without creating any legacy shell configuration under ~/.config.
@@ -322,11 +340,6 @@ enable_sounds    = false
 sound_volume     = 0.5
 spectrum_frame_rate = 60
 
-[audio.spectrum]
-# V4 SpectrumService frequency window; native V5 defaults remain 20–20000 Hz.
-lower_cutoff_hz = 50
-upper_cutoff_hz = 12000
-
 [bluetooth]
 # 5.4 notified on connection changes; 5.6 defaults to off.
 connection_notifications = true
@@ -411,7 +424,7 @@ tab_previous   = ["shift+tab", "iso_left_tab"]
 #   - todo → baizhu/todo（V5 Luau panel/widget）
 #   - catwalk → baizhu/catwalk（保留 V4 猫图与 CPU 动画）
 #   - screen-recorder → 本地 V4-compatible noctalia/screen_recorder fork
-#   - deskvis → V5 原生 audio_visualizer（保留位置、方向、颜色和条数）
+#   - deskvis → baizhu/media_mini:deskvis，与栏上的 MediaMini 共用频谱
 #   - SystemMonitor 网络 → baizhu/network_monitor（RX/TX 单胶囊布局）
 #   - keybind-cheatsheet → baizhu/keybind_cheatsheet（Niri 原生解析）
 #   - noctalia-supergfxctl → baizhu/supergfxctl
@@ -535,6 +548,7 @@ type = "baizhu/network_monitor:bar"
 type                 = "baizhu/media_mini:bar"
 audio_spectrum       = true
 audio_spectrum_bands = 64
+audio_spectrum_style = "v4_wave" # native | v4_wave
 # V4's measured MediaMini capsule in the supplied comparison resolves to this
 # content width after V5 host padding/font rasterization differences.
 content_width         = 135
@@ -616,13 +630,13 @@ right = "panel-toggle wallpaper"
 
 # 截图 (右) — v4: 左键区域截图, 右键全屏
 [widget.screenshot]
-type           = "screenshot"
-glyph           = "screenshot"
-secondary_click = "fullscreen"
-capsule_radius  = 16 # V4 CustomButton: Style.radiusM
+type           = "custom_button"
+glyph          = "screenshot"
+capsule_radius = 16 # V4 CustomButton: Style.radiusM
 
 [widget.screenshot.actions]
 left   = "screenshot-region"
+right  = "screenshot-fullscreen"
 middle = "settings-open-widget"
 
 # TTS 朗读 (右) — v4: 左键 speak-clip
@@ -713,6 +727,7 @@ color                     = "primary"
 font_scale                = 1.0769230769
 group_by_workspace        = false
 show_window_title         = true
+window_title_color        = "primary"
 window_title_max_width    = 144
 taskbar_max_width         = 1200
 item_spacing              = 6
@@ -745,17 +760,8 @@ type = "baizhu/bottom_bar:display-hub"
 [control_center]
 sidebar = "compact"
 
-[[control_center.shortcuts]]
-type = "network"
-
-[[control_center.shortcuts]]
-type = "bluetooth"
-
-[[control_center.shortcuts]]
-type = "wallpaper"
-
-[[control_center.shortcuts]]
-type = "baizhu/v4_extras:deep-clean"
+# [[control_center.shortcuts]]
+# type = "baizhu/v4_extras:deep-clean"
 
 [[control_center.shortcuts]]
 type = "power_profile"
@@ -822,9 +828,8 @@ enabled = false
 
 # ── Desktop Widgets ───────────────────────────────────────────────────────────
 # V4 DeskVis 的 eDP-1 实例：120x810 的竖向频谱，位于内屏右侧。
-# V5 audio_visualizer 使用 810x120 后旋转 -90°，中心坐标换算自 V4 的 x/y。
-# V4 的 eDP-1/eDP-2 是同一块内屏在不同启动中的连接器名；V5 通过
-# make+model 稳定硬件键合并为一个实例，不再依赖连接器编号。
+# 插件使用 810x120 后旋转 -90°，中心坐标换算自 V4 的 x/y。
+# eDP-1/eDP-2 可能指同一块内屏；V5 原生 output 选择器按唯一型号匹配。
 
 [desktop_widgets]
 enabled = true
@@ -837,10 +842,8 @@ cell_size = 16
 major_interval = 4
 
 [desktop_widgets.widget.deskvis-edp-1]
-type        = "audio_visualizer"
-# Patched V5 stable output identity: make + model, independent of eDP-1/eDP-2.
-# A non-empty hardware serial is appended automatically when available.
-output      = "hardware:China Star Optoelectronics Technology Co., Ltd|MNG007DA5-3"
+type        = "baizhu/media_mini:deskvis"
+output      = "MNG007DA5-3"
 cx          = 1362.0
 cy          = 443.0
 box_width   = 810.0
@@ -849,11 +852,8 @@ rotation    = -1.57079632679
 enabled     = true
 
 [desktop_widgets.widget.deskvis-edp-1.settings]
-# V4 DeskVis renders 54 bars from a mirrored spectrum (27 unique bands on
-# each side of the center). V5's mirrored mode doubles its requested bands.
-visualizer_profile = "v4"
-bands          = 27
-mirrored       = true
+# 使用 MediaMini 的原生频谱和频段数；旋转 -90° 后低频在下，高频在上。
+mirrored       = false
 reversed       = false
 centered       = false
 show_when_idle = false
@@ -876,7 +876,7 @@ enabled = false
 # todo 插件       → baizhu/todo:bar + :panel
 # catwalk 插件    → baizhu/catwalk:bar + :panel（复用 V4 图像）
 # screen-recorder → 本地 V4-compatible noctalia/screen_recorder fork
-# deskvis         → 原生 audio_visualizer desktop widget
+# deskvis         → baizhu/media_mini:deskvis 桌面插件
 # keybind-cheatsheet → baizhu/keybind_cheatsheet:panel
 # supergfxctl     → baizhu/supergfxctl:shortcut + :panel
 # screen-toolkit  → baizhu/screen_toolkit:service + :panel

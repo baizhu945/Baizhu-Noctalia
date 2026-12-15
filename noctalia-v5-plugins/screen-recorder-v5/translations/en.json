@@ -174,7 +174,8 @@
       "label": "Video Source",
       "options": {
         "focused": "Focused",
-        "portal": "Portal"
+        "portal": "Portal",
+        "screen": "Full Screen"
       }
     }
   },

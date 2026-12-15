@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "debug": { "label": "Debug logging" },
+    "patch_pending": { "label": "Infer the action required to switch modes" },
+    "polling": { "label": "Poll status periodically" },
+    "polling_interval": { "label": "Polling interval (ms)" }
+  }
+}

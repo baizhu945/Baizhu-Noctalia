@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "niri_config_path": {
+      "label": "Niri configuration file"
+    },
+    "column_count": {
+      "label": "Number of columns"
+    },
+    "show_undescribed": {
+      "label": "Show shortcuts without descriptions"
+    },
+    "merge_sequential_binds": {
+      "label": "Merge sequential shortcuts"
+    },
+    "split_large_workspace_category": {
+      "label": "Split large workspace categories"
+    },
+    "workspace_split_threshold": {
+      "label": "Workspace category split threshold"
+    }
+  }
+}

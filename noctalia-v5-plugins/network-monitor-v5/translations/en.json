@@ -1,0 +1,7 @@
+{
+  "settings": {
+    "external_monitor": {
+      "label": "External system monitor command"
+    }
+  }
+}

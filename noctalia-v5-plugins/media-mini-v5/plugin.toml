@@ -1,13 +1,13 @@
 id = "baizhu/media_mini"
 name = "Media Mini (V4)"
-version = "1.0.0"
+version = "1.1.0"
 plugin_api = 55
 author = "baizhu945"
 license = "MIT"
 dependencies = []
 tags = ["bar", "media", "visualizer"]
 icon = "music"
-description = "A V5 port of Noctalia V4 MediaMini with a background visualizer and album-art progress ring."
+description = "V4 MediaMini with album artwork and a DeskVis desktop entry that shares its native spectrum."
 
 [[widget]]
 id = "bar"
@@ -27,6 +27,17 @@ entry = "bar.luau"
   type = "bool"
   label_key = "settings.audio_spectrum.label"
   default = true
+
+  [[widget.setting]]
+  key = "audio_spectrum_style"
+  type = "select"
+  label_key = "settings.audio_spectrum_style.label"
+  default = "native"
+  options = [
+    { value = "native", label_key = "settings.audio_spectrum_style.options.native" },
+    { value = "v4_wave", label_key = "settings.audio_spectrum_style.options.v4_wave" },
+  ]
+  visible_when = { key = "audio_spectrum", values = ["true"] }
 
   [[widget.setting]]
   key = "audio_spectrum_bands"
@@ -54,3 +65,43 @@ height = 230
 placement = "attached"
 position = "top_left"
 dismiss_on_outside_click = true
+
+[[desktop_widget]]
+id = "deskvis"
+entry = "deskvis.luau"
+
+  [[desktop_widget.setting]]
+  key = "mirrored"
+  type = "bool"
+  label_key = "settings.deskvis.mirrored"
+  default = false
+
+  [[desktop_widget.setting]]
+  key = "reversed"
+  type = "bool"
+  label_key = "settings.deskvis.reversed"
+  default = false
+
+  [[desktop_widget.setting]]
+  key = "centered"
+  type = "bool"
+  label_key = "settings.deskvis.centered"
+  default = false
+
+  [[desktop_widget.setting]]
+  key = "show_when_idle"
+  type = "bool"
+  label_key = "settings.deskvis.show_when_idle"
+  default = false
+
+  [[desktop_widget.setting]]
+  key = "color_1"
+  type = "color"
+  label_key = "settings.deskvis.color_1"
+  default = "primary"
+
+  [[desktop_widget.setting]]
+  key = "color_2"
+  type = "color"
+  label_key = "settings.deskvis.color_2"
+  default = "secondary"

@@ -1,7 +1,19 @@
 {
   "settings": {
-    "audio_spectrum": { "label": "显示背景音频波形" },
+    "audio_spectrum": { "label": "显示背景音频频谱" },
+    "audio_spectrum_style": {
+      "label": "音频频谱样式",
+      "options": { "native": "原生曲线", "v4_wave": "V4 波形" }
+    },
     "audio_spectrum_bands": { "label": "音频频段数" },
-    "content_width": { "label": "组件内容宽度" }
+    "content_width": { "label": "组件内容宽度" },
+    "deskvis": {
+      "mirrored": "以中心镜像频谱",
+      "reversed": "反转频段顺序",
+      "centered": "频谱条沿振幅方向居中",
+      "show_when_idle": "静音时显示基线",
+      "color_1": "频谱条基部颜色",
+      "color_2": "频谱条末端颜色"
+    }
   }
 }

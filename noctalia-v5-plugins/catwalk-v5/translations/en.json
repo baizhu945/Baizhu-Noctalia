@@ -1,0 +1,14 @@
+{
+  "tooltip": {
+    "running": "Cat is running",
+    "sleeping": "Cat is sleeping"
+  },
+  "settings": {
+    "minimum_threshold": {
+      "label": "Minimum CPU threshold"
+    },
+    "external_monitor": {
+      "label": "External system monitor command"
+    }
+  }
+}

@@ -1,9 +1,8 @@
 { pkgs, ... }:
 
 let
-  # Pin the complete nixpkgs package set that provides Noctalia 5.6.0 instead
-  # of following later channel updates. Channel updates cannot move the package
-  # or its dependencies underneath the source patches below.
+  # Keep the packaging and build dependencies pinned independently of the
+  # upstream Noctalia release, so channel updates cannot affect the patches.
   noctaliaNixpkgsTarball = builtins.fetchTarball {
     url = "https://github.com/NixOS/nixpkgs/archive/c555305170f8bdcc9d420912c04cdf3d6d61d08c.tar.gz";
     sha256 = "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=";
@@ -20,23 +19,19 @@ let
   # under patches/. Keep this derivation declarative and limited to applying
   # them in dependency order.
   noctalia = noctaliaPkgs.noctalia.overrideAttrs (old: {
+    version = "5.8.0";
+    src = noctaliaPkgs.fetchFromGitHub {
+      owner = "noctalia-dev";
+      repo = "noctalia";
+      rev = "102ad37c506cfa11607b041bb1f32e9c1cac1b36"; # v5.8.0
+      hash = "sha256-1Osaq+yF35yA671/SF37JNG2DXWeAKyj2Gpc/7yesyc=";
+    };
     nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ noctaliaPkgs.python3 ];
     postPatch = (old.postPatch or "") + ''
-      python3 ${./patches/patch-media-mini.py}
-      python3 ${./patches/patch-stable-output.py}
-      python3 ${./patches/patch-screenshot-secondary-click.py}
-      python3 ${./patches/patch-panel-prewarm-blur.py}
-      python3 ${./patches/patch-panel-click-anchor.py}
-      python3 ${./patches/patch-panel-background-opacity.py}
-      python3 ${./patches/patch-panel-compositor-blur.py}
-      python3 ${./patches/patch-icon-theme-environment.py}
-      python3 ${./patches/patch-notification-timeouts.py}
-      python3 ${./patches/patch-deskvis-renderer.py}
-      python3 ${./patches/patch-deskvis-smoothing.py}
-      python3 ${./patches/patch-deskvis-idle-fade.py}
-      python3 ${./patches/patch-spectrum-frequency-range.py}
       python3 ${./patches/patch-taskbar-title-color.py}
-      python3 ${./patches/patch-control-center-eight-shortcuts.py}
+      python3 ${./patches/patch-notification-timeouts.py}
+      python3 ${./patches/patch-icon-theme-name.py}
+      python3 ${./patches/patch-panel-background-opacity.py}
     '';
   });
 
@@ -95,17 +90,15 @@ in
   systemd.user.services.noctalia = {
     Unit.After = [ "xdg-desktop-portal.service" ];
     Service = {
-      # Noctalia 5.6 reports readiness itself; no IPC polling script is needed.
+      # Noctalia reports readiness itself; no IPC polling script is needed.
       Type = "notify";
       TimeoutStartSec = "10s";
       RestartSec = "3s";
-      # Apps launched by Noctalia need the input method variables, and the
-      # icon theme patch reads QS_ICON_THEME from the service environment.
+      # Apps launched by Noctalia need the input method variables.
       Environment = [
         "GTK_IM_MODULE=fcitx"
         "QT_IM_MODULE=fcitx"
         "XMODIFIERS=@im=fcitx"
-        "QS_ICON_THEME=Fluent"
       ];
       # Clear a possible Bluetooth soft block restored by systemd-rfkill.
       ExecStartPre = "${pkgs.util-linux}/bin/rfkill unblock bluetooth";

@@ -1,7 +1,19 @@
 {
   "settings": {
-    "audio_spectrum": { "label": "Show background audio wave" },
+    "audio_spectrum": { "label": "Show background audio spectrum" },
+    "audio_spectrum_style": {
+      "label": "Audio spectrum style",
+      "options": { "native": "Native graph", "v4_wave": "V4 wave" }
+    },
     "audio_spectrum_bands": { "label": "Audio spectrum bands" },
-    "content_width": { "label": "Widget content width" }
+    "content_width": { "label": "Widget content width" },
+    "deskvis": {
+      "mirrored": "Mirror spectrum around the center",
+      "reversed": "Reverse frequency order",
+      "centered": "Center bars on their cross axis",
+      "show_when_idle": "Show the baseline when silent",
+      "color_1": "Bar base color",
+      "color_2": "Bar tip color"
+    }
   }
 }
