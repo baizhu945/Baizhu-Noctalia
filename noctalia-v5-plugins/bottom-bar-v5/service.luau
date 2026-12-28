@@ -13,7 +13,6 @@ local pickerStatePath = pickerStateDir .. "/colors.json"
 local powerPending = false
 local pickerPending = false
 local profilePending = false
-local mirrorCheckPending = false
 local tick = 0
 
 local powerStatus = {
@@ -43,7 +42,13 @@ local function publishPicker()
 end
 
 local function publishMirrors()
-    noctalia.state.set("mirror-status", { mirrors = mirrors, count = #mirrors })
+    local active = {}
+    for _, mirror in ipairs(mirrors) do
+        if mirror.pid then
+            table.insert(active, { pid = mirror.pid, source = mirror.source, target = mirror.target })
+        end
+    end
+    noctalia.state.set("mirror-status", { mirrors = active, count = #active })
 end
 
 local function refreshPower()
@@ -151,83 +156,74 @@ local function clearPickerHistory()
     publishPicker()
 end
 
-local function removeMirrorByPid(pid)
-    local nextMirrors = {}
-    for _, mirror in ipairs(mirrors) do
-        if tostring(mirror.pid) ~= tostring(pid) then
-            table.insert(nextMirrors, mirror)
-        end
+local function signalMirror(mirror)
+    if mirror.stopping or not mirror.pid then return end
+    mirror.stopping = true
+    if not noctalia.runAsync({ "sh", "-c", 'kill -TERM "$1"', "display-mirror", mirror.pid }) then
+        mirror.stopping = false
+        noctalia.notifyError("复制显示", "无法停止 wl-mirror")
     end
-    mirrors = nextMirrors
-    publishMirrors()
-end
-
-local function verifyMirrors()
-    if mirrorCheckPending or #mirrors == 0 then return end
-    mirrorCheckPending = true
-    local checks = {}
-    for _, mirror in ipairs(mirrors) do
-        table.insert(checks, `kill -0 {shellQuote(mirror.pid)} 2>/dev/null && printf '%s\\n' {shellQuote(mirror.pid)} || true`)
-    end
-    noctalia.runAsync({ "bash", "-lc", table.concat(checks, "; ") }, function(result)
-        mirrorCheckPending = false
-        local alive = {}
-        for pid in (result.stdout or ""):gmatch("[^\r\n]+") do
-            alive[noctalia.string.trim(pid)] = true
-        end
-        local nextMirrors = {}
-        for _, mirror in ipairs(mirrors) do
-            if alive[tostring(mirror.pid)] then
-                table.insert(nextMirrors, mirror)
-            end
-        end
-        if #nextMirrors ~= #mirrors then
-            mirrors = nextMirrors
-            publishMirrors()
-        end
-    end)
 end
 
 local function startMirror(source, target)
     if type(source) ~= "string" or source == "" or type(target) ~= "string" or target == "" then
-        noctalia.notifyError("Display Mirror", "Missing source or target display")
+        noctalia.notifyError("复制显示", "缺少来源或目标显示器")
         return
     end
     if source == target then
-        noctalia.notifyError("Display Mirror", "A display cannot mirror itself")
+        noctalia.notifyError("复制显示", "不能将显示器镜像到自身")
         return
     end
     if not noctalia.commandExists("wl-mirror") then
-        noctalia.notifyError("Display Mirror", "wl-mirror is not installed")
+        noctalia.notifyError("复制显示", "未安装 wl-mirror")
         return
     end
-
-    local command = `niri msg action focus-monitor {shellQuote(target)} >/dev/null 2>&1 || true; wl-mirror --fullscreen {shellQuote(source)} >/dev/null 2>&1 & echo $!`
-    noctalia.runAsync({ "bash", "-lc", command }, function(result)
-        local pid = noctalia.string.trim(result.stdout or "")
-        if result.exitCode ~= 0 or not pid:match("^%d+$") then
-            noctalia.notifyError("Display Mirror", noctalia.string.trim(result.stderr or "Unable to start wl-mirror"))
+    for _, mirror in ipairs(mirrors) do
+        if mirror.target == target or mirror.target == source or mirror.source == target then
+            noctalia.notifyError("复制显示", "所选显示器已有冲突的镜像，请先停止它")
             return
         end
-        table.insert(mirrors, { pid = pid, source = source, target = target })
-        publishMirrors()
-        noctalia.notify("Display Mirror", `Mirroring {source} → {target}`)
-    end)
+    end
+
+    -- Keep the child attached to the plugin runtime. wl-mirror asks xdg-shell
+    -- for fullscreen on the named output; no change to monitor focus is needed.
+    local mirror = { source = source, target = target }
+    table.insert(mirrors, mirror)
+    local command = `wl-mirror --fullscreen-output {shellQuote(target)} -- {shellQuote(source)} 2>&1 & pid=$!; printf 'mirror-pid:%s\\n' "$pid"; wait "$pid" 2>/dev/null; printf 'mirror-exit:%s\\n' "$?"`
+    if not noctalia.runStream(command, function(line)
+        local pid = line:match("^mirror%-pid:([1-9]%d*)$")
+        local exitCode = line:match("^mirror%-exit:(%d+)$")
+        if pid then
+            mirror.pid = pid
+            publishMirrors()
+            if mirror.stopRequested then signalMirror(mirror) end
+        elseif exitCode then
+            local index = table.find(mirrors, mirror)
+            if index then table.remove(mirrors, index) end
+            publishMirrors()
+            if exitCode ~= "0" and not mirror.stopping then
+                noctalia.notifyError("复制显示", mirror.detail or `wl-mirror 已退出（状态 {exitCode}）`)
+            end
+        elseif line ~= "" then
+            mirror.detail = line
+        end
+    end) then
+        table.remove(mirrors, #mirrors)
+        noctalia.notifyError("复制显示", "无法启动 wl-mirror")
+    end
 end
 
 local function stopMirror(pid)
-    if pid == nil then return end
-    noctalia.runAsync({ "bash", "-lc", `kill {shellQuote(pid)} 2>/dev/null || true` })
-    removeMirrorByPid(pid)
+    for _, mirror in ipairs(mirrors) do
+        if mirror.pid and mirror.pid == tostring(pid) then signalMirror(mirror) end
+    end
 end
 
 local function stopAllMirrors()
     for _, mirror in ipairs(mirrors) do
-        noctalia.runAsync({ "bash", "-lc", `kill {shellQuote(mirror.pid)} 2>/dev/null || true` })
+        mirror.stopRequested = true
+        signalMirror(mirror)
     end
-    mirrors = {}
-    publishMirrors()
-    noctalia.notify("Display Mirror", "All mirrors stopped")
 end
 
 noctalia.state.watch("picker-command", function(payload)
@@ -270,7 +266,6 @@ function update()
     tick += 1
     refreshPower()
     if tick % 5 == 0 then refreshProfile() end
-    if tick % 3 == 0 then verifyMirrors() end
 end
 
 loadPickerState()

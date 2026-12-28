@@ -3,7 +3,7 @@
 local mirrorStatus = { mirrors = {}, count = 0 }
 
 local function rememberTarget()
-    local target = noctalia.focusedOutputName()
+    local target = barWidget.outputName() or noctalia.focusedOutputName()
     noctalia.state.set("mirror-target", target or "")
 end
 

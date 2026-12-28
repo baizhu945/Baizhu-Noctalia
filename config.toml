@@ -240,13 +240,23 @@ background_opacity = 1.0
 offset_x           = 20
 offset_y           = 8
 layer              = "overlay"
+filter_order       = ["low-duration", "normal-duration", "critical-duration"]
 
-[notification.timeout]
 # V4 ignores sender expire_timeout and chooses a duration by urgency.
-mode        = "urgency"
-low_ms      = 2000
-normal_ms   = 3000
-critical_ms = 5000
+[notification.filter.low-duration]
+enabled           = true
+match_urgencies   = ["low"]
+override_duration = 2000
+
+[notification.filter.normal-duration]
+enabled           = true
+match_urgencies   = ["normal"]
+override_duration = 3000
+
+[notification.filter.critical-duration]
+enabled           = true
+match_urgencies   = ["critical"]
+override_duration = 5000
 
 # ── OSD ───────────────────────────────────────────────────────────────────────
 # v4: top_right, 启用, 2s 自动隐藏

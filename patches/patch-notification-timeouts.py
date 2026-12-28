@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make external notification timeout policy and urgency durations configurable."""
+"""Choose notification durations by urgency with match_urgencies filters."""
 
 from pathlib import Path
 
@@ -15,251 +15,416 @@ def replace(path: str, old: str, new: str, label: str) -> None:
 
 replace(
     "src/config/config_types.h",
-    """struct NotificationConfig {
+    """  std::optional<std::int32_t> overrideDuration;
+  /// Empty = allow low, normal, and critical. Otherwise only listed urgencies pass this filter.
+  std::vector<std::string> allowedUrgencies;
+
+  bool operator==(const NotificationFilterConfig&) const = default;
 """,
-    """enum class NotificationTimeoutMode : std::uint8_t {
-  Native = 0,
-  Urgency = 1,
-};
+    """  std::optional<std::int32_t> overrideDuration;
+  /// Empty = allow low, normal, and critical. Otherwise only listed urgencies pass this filter.
+  std::vector<std::string> allowedUrgencies;
+  /// Empty = match every urgency. Otherwise only listed urgency levels may match this filter.
+  std::vector<std::string> matchUrgencies;
 
-constexpr EnumOption<NotificationTimeoutMode> kNotificationTimeoutModes[] = {
-    {NotificationTimeoutMode::Native, "native", "settings.options.notification-timeout.native"},
-    {NotificationTimeoutMode::Urgency, "urgency", "settings.options.notification-timeout.urgency"},
-};
-
-struct NotificationTimeoutConfig {
-  NotificationTimeoutMode mode = NotificationTimeoutMode::Native;
-  int lowMs = 2000;
-  int normalMs = 3000;
-  int criticalMs = 5000;
-
-  bool operator==(const NotificationTimeoutConfig&) const = default;
-};
-
-struct NotificationConfig {
+  bool operator==(const NotificationFilterConfig&) const = default;
 """,
-    "notification timeout types",
-)
-replace(
-    "src/config/config_types.h",
-    """  int maxVisible = 0; // 0 = unlimited (space-based only)
-
-  std::vector<NotificationFilterConfig> filters;
-""",
-    """  int maxVisible = 0; // 0 = unlimited (space-based only)
-  NotificationTimeoutConfig timeout;
-
-  std::vector<NotificationFilterConfig> filters;
-""",
-    "notification timeout config field",
+    "notification filter urgency match field",
 )
 replace(
     "src/config/schema/config_schema_notifications.cpp",
-    """    const Schema<NotificationFilterConfig>& notificationFilterSchema() {
+    """          field(&NotificationFilterConfig::allowedUrgencies, "allowed_urgencies"),
+          custom<NotificationFilterConfig>(
+              "allow_critical", [](const toml::table&, NotificationFilterConfig&, std::string_view, Diagnostics&) {},
 """,
-    """    const Schema<NotificationTimeoutConfig>& notificationTimeoutSchema() {
-      static const Schema<NotificationTimeoutConfig> s = {
-          enumField(&NotificationTimeoutConfig::mode, "mode", kNotificationTimeoutModes),
-          field(&NotificationTimeoutConfig::lowMs, "low_ms", Range<std::int64_t>{0, 3600000}),
-          field(&NotificationTimeoutConfig::normalMs, "normal_ms", Range<std::int64_t>{0, 3600000}),
-          field(&NotificationTimeoutConfig::criticalMs, "critical_ms", Range<std::int64_t>{0, 3600000}),
-      };
-      return s;
-    }
-
-    const Schema<NotificationFilterConfig>& notificationFilterSchema() {
+    """          field(&NotificationFilterConfig::allowedUrgencies, "allowed_urgencies"),
+          field(&NotificationFilterConfig::matchUrgencies, "match_urgencies"),
+          custom<NotificationFilterConfig>(
+              "allow_critical", [](const toml::table&, NotificationFilterConfig&, std::string_view, Diagnostics&) {},
 """,
-    "notification timeout schema definition",
+    "notification filter urgency match schema field",
 )
 replace(
     "src/config/schema/config_schema_notifications.cpp",
-    """        field(&NotificationConfig::maxVisible, "max_visible", Range<std::int64_t>{0, 20}),
-        custom<NotificationConfig>(
+    """            filter.match = normalizeNotificationMatchToken(filter.match);
+            filter.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(filter.allowedUrgencies);
+          }),
 """,
-    """        field(&NotificationConfig::maxVisible, "max_visible", Range<std::int64_t>{0, 20}),
-        subTable(&NotificationConfig::timeout, "timeout", notificationTimeoutSchema()),
-        custom<NotificationConfig>(
+    """            filter.match = normalizeNotificationMatchToken(filter.match);
+            filter.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(filter.allowedUrgencies);
+            filter.matchUrgencies = normalizeFilterAllowedUrgencyStrings(filter.matchUrgencies);
+          }),
 """,
-    "notification timeout schema field",
+    "notification filter urgency match normalization",
 )
 replace(
-    "src/notification/notification_manager.h",
-    """  void setFilters(std::vector<NotificationFilterConfig> filters);
-  const std::vector<NotificationFilterConfig>& filters() const noexcept;
+    "src/notification/notification_filter.h",
+    """struct NotificationFilterFields {
+  std::string_view appName;
+  std::optional<std::string_view> category;
+  std::optional<std::string_view> desktopEntry;
+  std::string_view summary;
+  std::string_view body;
+};
 """,
-    """  void setFilters(std::vector<NotificationFilterConfig> filters);
-  const std::vector<NotificationFilterConfig>& filters() const noexcept;
-  void setTimeoutConfig(NotificationTimeoutConfig config);
+    """struct NotificationFilterFields {
+  std::string_view appName;
+  std::optional<std::string_view> category;
+  std::optional<std::string_view> desktopEntry;
+  std::string_view summary;
+  std::string_view body;
+  Urgency urgency = Urgency::Normal;
+};
 """,
-    "notification timeout manager API",
+    "notification filter fields urgency",
 )
 replace(
-    "src/notification/notification_manager.h",
-    """  std::vector<NotificationFilterConfig> m_filters;
-  /// Expired notifications with actions: NotificationClosed deferred until dismiss, action, or history removal.
-""",
-    """  std::vector<NotificationFilterConfig> m_filters;
-  NotificationTimeoutConfig m_timeoutConfig;
-  /// Expired notifications with actions: NotificationClosed deferred until dismiss, action, or history removal.
-""",
-    "notification timeout manager state",
-)
-replace(
-    "src/notification/notification_manager.cpp",
-    """  if (dispatch.overrideDuration.has_value()) {
-    timeout = normalizeNotifyExpireTimeout(*dispatch.overrideDuration);
+    "src/notification/notification_filter.cpp",
+    """    filter.match = normalizeNotificationMatchToken(filter.match);
+    filter.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(filter.allowedUrgencies);
   }
+  normalizeNotificationFilterNames(filters);
 """,
-    """  // A matching filter overrides both the native and urgency timeout policies.
-  if (dispatch.overrideDuration.has_value()) {
-    timeout = normalizeNotifyExpireTimeout(*dispatch.overrideDuration);
-  } else if (origin == NotificationOrigin::External && m_timeoutConfig.mode == NotificationTimeoutMode::Urgency) {
-    switch (urgency) {
-    case Urgency::Low:
-      timeout = m_timeoutConfig.lowMs;
-      break;
-    case Urgency::Normal:
-      timeout = m_timeoutConfig.normalMs;
-      break;
-    case Urgency::Critical:
-      timeout = m_timeoutConfig.criticalMs;
-      break;
+    """    filter.match = normalizeNotificationMatchToken(filter.match);
+    filter.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(filter.allowedUrgencies);
+    filter.matchUrgencies = normalizeFilterAllowedUrgencyStrings(filter.matchUrgencies);
+  }
+  normalizeNotificationFilterNames(filters);
+""",
+    "notification filter urgency match normalization",
+)
+replace(
+    "src/notification/notification_filter.cpp",
+    """  for (const auto& filter : filters) {
+    if (!filter.enabled || (filter.match.empty() && filter.matchContent.empty())) {
+      continue;
     }
-  }
+    if (!filter.match.empty() && !notificationMatchesToken(filter.match, fields)) {
 """,
-    "notification timeout policy application",
+    """  for (const auto& filter : filters) {
+    if (!filter.enabled || (filter.match.empty() && filter.matchContent.empty() && filter.matchUrgencies.empty())) {
+      continue;
+    }
+    if (!urgencyIsAllowed(normalizeAllowedUrgencies(filter.matchUrgencies), fields.urgency)) {
+      continue;
+    }
+    if (!filter.match.empty() && !notificationMatchesToken(filter.match, fields)) {
+""",
+    "notification filter urgency match resolution",
 )
 replace(
     "src/notification/notification_manager.cpp",
-    """const std::vector<NotificationFilterConfig>& NotificationManager::filters() const noexcept { return m_filters; }
-
-NotificationManager::ExternalNotificationDispatch NotificationManager::evaluateExternalDispatch(
+    """            .summary = notification.summary,
+            .body = notification.body,
+        }
+    );
+    return resolved.saveHistory;
 """,
-    """const std::vector<NotificationFilterConfig>& NotificationManager::filters() const noexcept { return m_filters; }
-
-void NotificationManager::setTimeoutConfig(NotificationTimeoutConfig config) { m_timeoutConfig = config; }
-
-NotificationManager::ExternalNotificationDispatch NotificationManager::evaluateExternalDispatch(
+    """            .summary = notification.summary,
+            .body = notification.body,
+            .urgency = notification.urgency,
+        }
+    );
+    return resolved.saveHistory;
 """,
-    "notification timeout policy setter",
+    "notification history filter urgency",
 )
 replace(
-    "src/app/application_ui.cpp",
-    """  auto applyNotificationFilterConfig = [this] {
-    m_notificationManager.setFilters(m_configService.config().notification.filters);
-  };
+    "src/notification/notification_manager.cpp",
+    """          .summary = summary,
+          .body = body,
+      }
+  );
+  dispatch.disallowPermanent = resolved.matched && !resolved.allowPermanent;
 """,
-    """  auto applyNotificationDispatchConfig = [this] {
-    const auto& notification = m_configService.config().notification;
-    m_notificationManager.setFilters(notification.filters);
-    m_notificationManager.setTimeoutConfig(notification.timeout);
-  };
+    """          .summary = summary,
+          .body = body,
+          .urgency = urgency,
+      }
+  );
+  dispatch.disallowPermanent = resolved.matched && !resolved.allowPermanent;
 """,
-    "notification timeout application callback",
+    "notification dispatch filter urgency",
 )
 replace(
-    "src/app/application_ui.cpp",
-    """  applyNotificationFilterConfig();
-  m_configService.addReloadCallback(applyNotificationFilterConfig);
+    "src/config/config_overrides.cpp",
+    """              if (!item.allowedUrgencies.empty()) {
+                toml::array urgencies;
+                for (const auto& urgency : item.allowedUrgencies) {
+                  urgencies.push_back(urgency);
+                }
+                row.insert_or_assign("allowed_urgencies", std::move(urgencies));
+              }
+              filterTable.insert_or_assign(item.name, std::move(row));
 """,
-    """  applyNotificationDispatchConfig();
-  m_configService.addReloadCallback(applyNotificationDispatchConfig);
+    """              if (!item.allowedUrgencies.empty()) {
+                toml::array urgencies;
+                for (const auto& urgency : item.allowedUrgencies) {
+                  urgencies.push_back(urgency);
+                }
+                row.insert_or_assign("allowed_urgencies", std::move(urgencies));
+              }
+              if (!item.matchUrgencies.empty()) {
+                toml::array urgencies;
+                for (const auto& urgency : item.matchUrgencies) {
+                  urgencies.push_back(urgency);
+                }
+                row.insert_or_assign("match_urgencies", std::move(urgencies));
+              }
+              filterTable.insert_or_assign(item.name, std::move(row));
 """,
-    "notification timeout initial and reload application",
+    "notification filter urgency match override serialization",
 )
 replace(
-    "src/shell/settings/settings_registry_notifications.cpp",
-    """    entries.push_back(makeEntry(
-        SettingsSection::Notifications, "toasts", tr("settings.schema.notifications.toast-opacity.label"),
+    "src/shell/settings/settings_content_common.cpp",
+    """    if (filter.allowPermanent) {
+      parts.emplace_back(i18n::tr("settings.notifications.filter.flag.permanent"));
+    }
+    if (!filter.allowedUrgencies.empty()) {
 """,
-    """    entries.push_back(makeEntry(
-        SettingsSection::Notifications, "toasts", tr("settings.schema.notifications.timeout-mode.label"),
-        tr("settings.schema.notifications.timeout-mode.description"), {"notification", "timeout", "mode"},
-        asSegmented(enumSelect(kNotificationTimeoutModes, cfg.notification.timeout.mode)),
-        "notification duration expiry timeout urgency"
-    ));
-    const SettingVisibility urgencyTimeouts = [](const Config& c) {
-      return c.notification.timeout.mode == NotificationTimeoutMode::Urgency;
-    };
-    auto addNotificationTimeout = [&](std::string_view key, std::string_view labelKey, int value) {
-      auto entry = makeEntry(
-          SettingsSection::Notifications, "toasts", tr(labelKey),
-          tr("settings.schema.notifications.timeout-duration.description"),
-          {"notification", "timeout", std::string(key)},
-          StepperSetting{.value = value, .minValue = 0, .maxValue = 60000, .step = 100, .valueSuffix = "ms"},
-          "notification duration expiry timeout urgency"
+    """    if (filter.allowPermanent) {
+      parts.emplace_back(i18n::tr("settings.notifications.filter.flag.permanent"));
+    }
+    if (!filter.matchUrgencies.empty()) {
+      std::vector<std::string> urgencyLabels;
+      urgencyLabels.reserve(filter.matchUrgencies.size());
+      for (const auto& urgency : filter.matchUrgencies) {
+        urgencyLabels.emplace_back(i18n::tr("settings.options.notification-urgency." + urgency));
+      }
+      parts.emplace_back(
+          i18n::tr(
+              "settings.notifications.filter.flag.match-urgencies", "urgencies", StringUtils::join(urgencyLabels, ", ")
+          )
       );
-      entry.visibleWhen = urgencyTimeouts;
-      entries.push_back(std::move(entry));
-    };
-    addNotificationTimeout("low_ms", "settings.schema.notifications.timeout-low.label", cfg.notification.timeout.lowMs);
-    addNotificationTimeout(
-        "normal_ms", "settings.schema.notifications.timeout-normal.label", cfg.notification.timeout.normalMs
-    );
-    addNotificationTimeout(
-        "critical_ms", "settings.schema.notifications.timeout-critical.label", cfg.notification.timeout.criticalMs
-    );
-    entries.push_back(makeEntry(
-        SettingsSection::Notifications, "toasts", tr("settings.schema.notifications.toast-opacity.label"),
+    }
+    if (!filter.allowedUrgencies.empty()) {
 """,
-    "notification timeout settings entries",
+    "notification filter urgency match summary",
+)
+replace(
+    "src/shell/settings/settings_content_notification_filter.cpp",
+    """    const auto flushMatchContentFromInput = [&row, matchContentPtr] {
+      row.matchContent = StringUtils::trim(matchContentPtr->value());
+      matchContentPtr->setValue(row.matchContent);
+    };
+""",
+    """    Button* applyButton = nullptr;
+    const auto refreshApply = [&row, matchPtr, matchContentPtr, &applyButton] {
+      applyButton->setEnabled(
+          !normalizeNotificationMatchToken(matchPtr->value()).empty()
+          || !StringUtils::trim(matchContentPtr->value()).empty()
+          || !row.matchUrgencies.empty()
+      );
+    };
+    const auto flushMatchContentFromInput = [&row, matchContentPtr] {
+      row.matchContent = StringUtils::trim(matchContentPtr->value());
+      matchContentPtr->setValue(row.matchContent);
+    };
+""",
+    "notification filter urgency match apply state",
+)
+replace(
+    "src/shell/settings/settings_content_notification_filter.cpp",
+    """    const auto flushMatchFromInput = [&row, matchPtr] -> bool {
+      row.match = normalizeNotificationMatchToken(matchPtr->value());
+      if (row.match.empty() && row.matchContent.empty()) {
+""",
+    """    const auto flushMatchFromInput = [&row, matchPtr] -> bool {
+      row.match = normalizeNotificationMatchToken(matchPtr->value());
+      if (row.match.empty() && row.matchContent.empty() && row.matchUrgencies.empty()) {
+""",
+    "notification filter urgency match input validation",
+)
+replace(
+    "src/shell/settings/settings_content_notification_filter.cpp",
+    """    auto flagsBlock = ui::column(
+        {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
+        makeLabel(
+            i18n::tr("settings.notifications.filter.flags-label"), Style::fontSizeCaption * scale,
+            colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
+        )
+    );
+    const auto urgencyEnabled = [&row](std::string_view level) {
+      return row.allowedUrgencies.empty() || std::ranges::contains(row.allowedUrgencies, level);
+    };
+    const auto setUrgency = [&row, persistDraft](std::string_view level, bool enabled) {
+      std::vector<std::string> selected;
+      if (row.allowedUrgencies.empty()) {
+        selected = {"low", "normal", "critical"};
+      } else {
+        selected = row.allowedUrgencies;
+      }
+      if (enabled) {
+        if (!std::ranges::contains(selected, level)) {
+          selected.emplace_back(level);
+        }
+      } else if (selected.size() <= 1) {
+        return;
+      } else {
+        std::erase(selected, std::string(level));
+      }
+      row.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(selected);
+      persistDraft();
+    };
+    auto urgenciesBlock = ui::column(
+        {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
+        makeLabel(
+            i18n::tr("settings.notifications.filter.allowed-urgencies-label"), Style::fontSizeCaption * scale,
+            colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
+        )
+    );
+    addToggleRow(
+        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.low"), urgencyEnabled("low"),
+        [setUrgency](bool value) { setUrgency("low", value); }
+    );
+    addToggleRow(
+        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.normal"), urgencyEnabled("normal"),
+        [setUrgency](bool value) { setUrgency("normal", value); }
+    );
+    addToggleRow(
+        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.critical"), urgencyEnabled("critical"),
+        [setUrgency](bool value) { setUrgency("critical", value); }
+    );
+    body->addChild(std::move(urgenciesBlock));
+""",
+    """    const auto addUrgencyBlock = [&](const std::string& label, std::vector<std::string>& values) {
+      const auto urgencyEnabled = [&values](std::string_view level) {
+        return values.empty() || std::ranges::contains(values, level);
+      };
+      const auto setUrgency = [&values, persistDraft, &refreshApply](std::string_view level, bool enabled) {
+        std::vector<std::string> selected;
+        if (values.empty()) {
+          selected = {"low", "normal", "critical"};
+        } else {
+          selected = values;
+        }
+        if (enabled) {
+          if (!std::ranges::contains(selected, level)) {
+            selected.emplace_back(level);
+          }
+        } else if (selected.size() <= 1) {
+          return;
+        } else {
+          std::erase(selected, std::string(level));
+        }
+        values = normalizeFilterAllowedUrgencyStrings(selected);
+        persistDraft();
+        refreshApply();
+      };
+      auto block = ui::column(
+          {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
+          makeLabel(
+              label, Style::fontSizeCaption * scale, colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
+          )
+      );
+      addToggleRow(
+          *block, scale, i18n::tr("settings.options.notification-urgency.low"), urgencyEnabled("low"),
+          [setUrgency](bool value) { setUrgency("low", value); }
+      );
+      addToggleRow(
+          *block, scale, i18n::tr("settings.options.notification-urgency.normal"), urgencyEnabled("normal"),
+          [setUrgency](bool value) { setUrgency("normal", value); }
+      );
+      addToggleRow(
+          *block, scale, i18n::tr("settings.options.notification-urgency.critical"), urgencyEnabled("critical"),
+          [setUrgency](bool value) { setUrgency("critical", value); }
+      );
+      body->addChild(std::move(block));
+    };
+    addUrgencyBlock(i18n::tr("settings.notifications.filter.match-urgencies-label"), row.matchUrgencies);
+    auto flagsBlock = ui::column(
+        {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
+        makeLabel(
+            i18n::tr("settings.notifications.filter.flags-label"), Style::fontSizeCaption * scale,
+            colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
+        )
+    );
+    addUrgencyBlock(i18n::tr("settings.notifications.filter.allowed-urgencies-label"), row.allowedUrgencies);
+""",
+    "notification filter urgency match settings block",
+)
+replace(
+    "src/shell/settings/settings_content_notification_filter.cpp",
+    """            .enabled =
+                !normalizeNotificationMatchToken(row.match).empty() || !StringUtils::trim(row.matchContent).empty(),
+""",
+    """            .enabled = !normalizeNotificationMatchToken(row.match).empty()
+                || !StringUtils::trim(row.matchContent).empty()
+                || !row.matchUrgencies.empty(),
+""",
+    "notification filter urgency match apply enable state",
+)
+replace(
+    "src/shell/settings/settings_content_notification_filter.cpp",
+    """    parent.addChild(std::move(body));
+
+    Button* applyButton = nullptr;
+    auto actions = ui::row(
+""",
+    """    parent.addChild(std::move(body));
+
+    auto actions = ui::row(
+""",
+    "notification filter urgency match apply button declaration",
+)
+replace(
+    "src/shell/settings/settings_content_notification_filter.cpp",
+    """    const auto refreshApply = [matchPtr, matchContentPtr, applyButton] {
+      applyButton->setEnabled(
+          !normalizeNotificationMatchToken(matchPtr->value()).empty()
+          || !StringUtils::trim(matchContentPtr->value()).empty()
+      );
+    };
+""",
+    "",
+    "notification filter urgency match legacy apply refresh",
+)
+replace(
+    "src/shell/settings/settings_window_popups.cpp",
+    """      .bypassDnd = false,
+      .allowPermanent = true,
+      .allowedUrgencies = {},
+  });
+""",
+    """      .bypassDnd = false,
+      .allowPermanent = true,
+      .allowedUrgencies = {},
+      .matchUrgencies = {},
+  });
+""",
+    "notification filter urgency match create defaults",
+)
+replace(
+    "src/shell/settings/settings_window_popups.cpp",
+    """  ctx.afterNotificationFilterApply = [this, rowState] {
+    if (m_config == nullptr || (rowState->match.empty() && rowState->matchContent.empty())) {
+      return;
+    }
+""",
+    """  ctx.afterNotificationFilterApply = [this, rowState] {
+    if (m_config == nullptr
+        || (rowState->match.empty() && rowState->matchContent.empty() && rowState->matchUrgencies.empty())) {
+      return;
+    }
+""",
+    "notification filter urgency match create validation",
 )
 
-for locale, native, urgency, mode_label, mode_desc, duration_desc, low, normal, critical in (
-    (
-        "en",
-        "Native",
-        "By Urgency",
-        "Timeout Policy",
-        "Use application-provided timeouts or choose durations from notification urgency",
-        "Duration before the notification closes; zero keeps it until dismissed",
-        "Low Priority Duration",
-        "Normal Priority Duration",
-        "Critical Priority Duration",
-    ),
-    (
-        "zh-Hans",
-        "原生",
-        "按紧急程度",
-        "超时策略",
-        "使用应用提供的超时，或根据通知紧急程度选择持续时间",
-        "通知关闭前的持续时间；设为零则保留至手动关闭",
-        "低优先级持续时间",
-        "普通优先级持续时间",
-        "紧急通知持续时间",
-    ),
+for locale, urgency_summary, urgency_label in (
+    ("en", "urgencies: {urgencies}", "Match urgencies"),
+    ("zh-Hans", "通知级别：{urgencies}", "匹配的通知级别"),
 ):
-    path = Path(f"assets/translations/{locale}.json")
-    text = path.read_text()
-    options_old = '      "orientation": {\n'
-    options_new = (
-        '      "notification-timeout": {\n'
-        f'        "native": "{native}",\n'
-        f'        "urgency": "{urgency}"\n'
-        '      },\n' + options_old
+    replace(
+        f"assets/translations/{locale}.json",
+        '        "flag": {\n',
+        '        "flag": {\n'
+        f'          "match-urgencies": "{urgency_summary}",\n',
+        f"notification filter urgency match flag translation in {locale}",
     )
-    if text.count(options_old) != 1:
-        raise SystemExit(f"notification timeout option translation anchor changed in {locale}")
-    text = text.replace(options_old, options_new)
-    schema_old = '        "toast-opacity": {\n'
-    schema_new = (
-        f'        "timeout-mode": {{\n'
-        f'          "description": "{mode_desc}",\n'
-        f'          "label": "{mode_label}"\n'
-        f'        }},\n'
-        f'        "timeout-duration": {{\n'
-        f'          "description": "{duration_desc}"\n'
-        f'        }},\n'
-        f'        "timeout-low": {{\n'
-        f'          "label": "{low}"\n'
-        f'        }},\n'
-        f'        "timeout-normal": {{\n'
-        f'          "label": "{normal}"\n'
-        f'        }},\n'
-        f'        "timeout-critical": {{\n'
-        f'          "label": "{critical}"\n'
-        f'        }},\n' + schema_old
+    replace(
+        f"assets/translations/{locale}.json",
+        '        "override-duration":',
+        f'        "match-urgencies-label": "{urgency_label}",\n'
+        '        "override-duration":',
+        f"notification filter urgency match label translation in {locale}",
     )
-    if text.count(schema_old) != 1:
-        raise SystemExit(f"notification timeout setting translation anchor changed in {locale}")
-    path.write_text(text.replace(schema_old, schema_new))

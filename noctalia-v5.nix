@@ -109,10 +109,11 @@ in
   # separate from the shell package because Noctalia does not bundle it.
   home.packages = with pkgs; [
     gpu-screen-recorder
-    # External-monitor DDC/CI controls used by the bottom display manager.
+    # Runtime Wayland output management and external-monitor DDC/CI controls.
+    wlr-randr
     ddcutil
     # V5 Screen Toolkit replacements for the V4 QML overlays.
-    satty
+    # Satty is managed by ../satty.nix.
     hyprpicker
     zbar
     wl-screenrec
