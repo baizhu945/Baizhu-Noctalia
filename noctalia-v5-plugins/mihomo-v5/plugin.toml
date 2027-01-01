@@ -1,0 +1,27 @@
+id = "baizhu/mihomo"
+name = "Mihomo"
+version = "0.5.1"
+plugin_api = 24
+author = "baizhu945"
+license = "MIT"
+dependencies = ["mihomoctl"]
+tags = ["bar", "network"]
+icon = "cat"
+description = "手动启停 Mihomo、打开本地 WebUI，管理节点、连接和离线订阅，支持配置回退。"
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 470
+height = 660
+placement = "attached"
+position = "bottom_left"
+dismiss_on_outside_click = true

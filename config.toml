@@ -93,6 +93,7 @@ enabled = [
   "baizhu/catwalk",
   "baizhu/media_mini",
   "baizhu/network_monitor",
+  "baizhu/mihomo",
   "baizhu/showmethekey",
   "baizhu/todo",
   "baizhu/keybind_cheatsheet",
@@ -116,6 +117,9 @@ panel_layer = "top"
 
 [plugin_settings."baizhu/v4_extras"]
 panel_layer = "top"
+
+[plugin_settings."baizhu/mihomo"]
+panel_open_near_click = true
 
 [plugin_settings."baizhu/bottom_bar"]
 "color-picker-panel_layer" = "top"
@@ -184,6 +188,9 @@ builtin = "Noctalia"
 wallpaper_scheme = "m3-tonal-spot"
 # 使用已安装的图标主题名称；留空或找不到该主题时回退到系统主题。
 icon_theme = "Fluent"
+
+[theme.templates]
+builtin_ids = ["luciole"]
 
 # Export the V5 wallpaper palette for the Waybar lyrics and mouse-trail sync
 # service without creating any legacy shell configuration under ~/.config.
@@ -519,7 +526,7 @@ capsule_padding          = 4
 capsule_opacity          = 0.7
 font_family              = "Noto Sans CJK HK"
 
-start  = ["bottom-color-picker"]
+start  = ["bottom-mihomo", "bottom-color-picker"]
 center = ["bottom-taskbar"]
 end    = ["bottom-display-hub", "bottom-power"]
 
@@ -726,6 +733,9 @@ glyph = "noctalia"
 type = "session"
 
 # ── Bottom bar widgets ────────────────────────────────────────────────────────
+[widget.bottom-mihomo]
+type = "baizhu/mihomo:bar"
+
 [widget.bottom-color-picker]
 type = "baizhu/bottom_bar:color-picker"
 

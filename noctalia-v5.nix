@@ -43,6 +43,7 @@ let
     "catwalk-v5" = ./noctalia-v5-plugins/catwalk-v5;
     "media-mini-v5" = ./noctalia-v5-plugins/media-mini-v5;
     "network-monitor-v5" = ./noctalia-v5-plugins/network-monitor-v5;
+    "mihomo-v5" = ./noctalia-v5-plugins/mihomo-v5;
     "showmethekey-v5" = ./noctalia-v5-plugins/showmethekey-v5;
     "todo-v5" = ./noctalia-v5-plugins/todo-v5;
     "keybind-cheatsheet-v5" = ./noctalia-v5-plugins/keybind-cheatsheet-v5;
@@ -153,6 +154,7 @@ in
     ".config/noctalia/v5-plugins/catwalk-v5".source = localPluginSources."catwalk-v5";
     ".config/noctalia/v5-plugins/media-mini-v5".source = localPluginSources."media-mini-v5";
     ".config/noctalia/v5-plugins/network-monitor-v5".source = localPluginSources."network-monitor-v5";
+    ".config/noctalia/v5-plugins/mihomo-v5".source = localPluginSources."mihomo-v5";
     ".config/noctalia/v5-plugins/showmethekey-v5".source = localPluginSources."showmethekey-v5";
     ".config/noctalia/v5-plugins/todo-v5".source = localPluginSources."todo-v5";
     ".config/noctalia/v5-plugins/keybind-cheatsheet-v5".source = localPluginSources."keybind-cheatsheet-v5";
